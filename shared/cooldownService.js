@@ -48,6 +48,23 @@ const cooldownService = {
     if (cooldownTimestamps.has(commandName)) {
       cooldownTimestamps.get(commandName).delete(entityKey);
     }
+  },
+
+  /**
+   * Clear all active cooldowns across a specific guild
+   */
+  clearGuildCooldowns(guildId) {
+    let cleared = 0;
+    if (!guildId) return cleared;
+    for (const [, map] of cooldownTimestamps.entries()) {
+      for (const key of map.keys()) {
+        if (key.includes(String(guildId))) {
+          map.delete(key);
+          cleared++;
+        }
+      }
+    }
+    return cleared;
   }
 };
 

@@ -1,4 +1,5 @@
 const assert = require('assert');
+const { Collection } = require('discord.js');
 const Guild = require('../models/Guild');
 Guild.updateOne = async () => ({ acknowledged: true, modifiedCount: 1 });
 const birthdayService = require('../bot/modules/birthdayService');
@@ -2178,8 +2179,16 @@ function createServerTagTestContext(options = {}) {
     const commandsDir = path.join(__dirname, '../bot/commands');
     const categories = fs.readdirSync(commandsDir);
 
+    const origGuildFindOne = Guild.findOne;
+    Guild.findOne = async () => ({
+      guildId: 'guild_1',
+      modules: { birthdays: true, leveling: true, voice: true },
+      save: async () => {}
+    });
+
     const mockClient = {
       user: { id: 'bot_aura_1', tag: 'AURA#0001', username: 'AURA', displayAvatarURL: () => 'https://cdn.discordapp.com/embed/avatars/0.png' },
+      ws: { ping: 42 },
       commands: new Map(),
       prefixCommands: new Map(),
       aliases: new Map(),
@@ -2188,13 +2197,17 @@ function createServerTagTestContext(options = {}) {
           ['guild_1', {
             id: 'guild_1',
             name: 'Audit Guild',
-            channels: { cache: new Map() },
+            memberCount: 1,
+            iconURL: () => 'https://cdn.discordapp.com/embed/avatars/0.png',
+            channels: { cache: new Collection() },
             members: {
-              cache: new Map(),
+              cache: new Collection(),
               fetch: async () => null,
               fetchMe: async () => ({ id: 'bot_aura_1', permissions: { has: () => true }, roles: { highest: { position: 10 } } })
             },
-            voiceStates: { cache: new Map() }
+            roles: { cache: new Collection() },
+            emojis: { cache: new Collection() },
+            voiceStates: { cache: new Collection() }
           }]
         ])
       },
@@ -2251,12 +2264,14 @@ function createServerTagTestContext(options = {}) {
           messages: { fetch: async () => new Map() }
         },
         mentions: {
-          channels: new Map(),
-          roles: new Map(),
-          users: new Map(),
-          members: new Map()
+          channels: new Collection(),
+          roles: new Collection(),
+          users: new Collection(),
+          members: new Collection()
         },
-        reply: async () => {}
+        reply: async () => ({
+          edit: async () => {}
+        })
       };
 
       try {
@@ -2284,6 +2299,119 @@ function createServerTagTestContext(options = {}) {
     mockBtnInteraction.customId = 'btn_help_home';
     await helpCmd.handleButton(mockBtnInteraction, mockClient);
     assert.ok(updatedPayload?.embeds[0].data.title.includes('Command Directory & Guide'));
+
+    Guild.findOne = origGuildFindOne;
+  });
+
+  // Test 40: Autofix Service & Command verification
+  await asyncTest('Autofix: Service runs diagnostic heals and command executes safely', async () => {
+    const autofixService = require('../shared/autofixService');
+    const autofixCmd = require('../bot/commands/general/autofix');
+
+    const mockGuild = {
+      id: 'guild_test_autofix',
+      name: 'Autofix Test Guild',
+      members: {
+        me: {
+          permissions: {
+            has: (perm) => true
+          }
+        }
+      },
+      channels: {
+        cache: new Map([
+          ['chan_existing', { id: 'chan_existing', name: 'general' }]
+        ])
+      },
+      roles: {
+        cache: new Map([
+          ['role_existing', { id: 'role_existing', name: 'Member' }]
+        ])
+      }
+    };
+
+    const mockClient = {
+      user: { id: 'bot_aura' },
+      guilds: {
+        cache: new Map([[mockGuild.id, mockGuild]])
+      },
+      commands: new Map([['autofix', autofixCmd]])
+    };
+
+    // Run service diagnosis
+    const origGuildFindOne = Guild.findOne;
+    Guild.findOne = async () => ({
+      guildId: mockGuild.id,
+      joinToCreate: {},
+      ticketSystem: {},
+      countingGame: {},
+      wordChainGame: {},
+      birthdays: {},
+      imageThreads: {},
+      voiceCounters: {},
+      serverTagRole: {},
+      save: async () => {}
+    });
+
+    const results = await autofixService.runAutoFix({
+      guild: mockGuild,
+      client: mockClient,
+      initiator: 'TestRunner',
+      scope: 'all'
+    });
+    assert.ok(results.repairs.length >= 0, 'Autofix service should produce repairs array');
+    assert.ok(results.embed, 'Autofix service should produce report embed');
+
+    // Run command via slash execute
+    let repliedPayload = null;
+    const mockInteraction = {
+      guildId: mockGuild.id,
+      guild: mockGuild,
+      user: { id: 'user_admin', tag: 'Admin#0001' },
+      member: {
+        id: 'user_admin',
+        permissions: {
+          has: () => true
+        }
+      },
+      memberPermissions: {
+        has: () => true
+      },
+      options: {
+        getString: () => 'all'
+      },
+      reply: async (data) => { repliedPayload = data; },
+      deferReply: async () => {},
+      editReply: async (data) => { repliedPayload = data; }
+    };
+
+    await autofixCmd.execute(mockInteraction, mockClient);
+    assert.ok(repliedPayload?.embeds[0].data.title.includes('Auto-Fix'));
+
+    // Run command via prefix execute (+autofix)
+    let editedPrefixPayload = null;
+    const mockMsg = {
+      guild: mockGuild,
+      guildId: mockGuild.id,
+      author: { id: 'user_admin', tag: 'Admin#0001' },
+      member: {
+        id: 'user_admin',
+        permissions: {
+          has: () => true
+        }
+      },
+      reply: async (data) => ({
+        edit: async (editData) => {
+          editedPrefixPayload = editData;
+          return editedPrefixPayload;
+        }
+      })
+    };
+
+    await autofixCmd.executePrefix(mockMsg, ['all'], mockClient, { prefix: '+' });
+    assert.ok(editedPrefixPayload?.embeds[0].data.title.includes('Auto-Fix'));
+
+    Guild.findOne = origGuildFindOne;
   });
 
   guildService.getSettings = originalGetSettings;

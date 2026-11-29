@@ -133,11 +133,15 @@ function buildSlashHelpEmbed(prefix) {
     .setColor(COLORS.PRIMARY)
     .setTitle('⚡ AURA — Slash Commands (/) Hubs (A-Z)')
     .setDescription(
-      `All AURA slash capabilities are organized into **12 Clean Category Hubs** in alphabetical order.\n` +
+      `All AURA slash capabilities are organized into **13 Clean Category Hubs** in alphabetical order.\n` +
       `Simply type the command below and hit Enter to open its interactive embed with buttons and dropdowns!\n` +
       `*Administrator options and buttons are strictly filtered and only visible to staff.*`
     )
     .addFields(
+      {
+        name: '🔧 Auto-Repair & Fix (`/autofix`)',
+        value: 'Self-healing engine: re-syncs slash commands, diagnoses permissions, repairs broken channel IDs, flushes stuck caches, and restores broken features.'
+      },
       {
         name: '🎂 Birthdays (`/bday`)',
         value: 'Interactive hub: register birthday via popup modal, upcoming celebrations countdown, privacy input channels, and celebration roles.'
@@ -219,6 +223,10 @@ function buildPrefixHelpEmbed(prefix) {
       `Current server prefix is **\`${prefix}\`**.`
     )
     .addFields(
+      {
+        name: '🔧 Auto-Repair & Self-Healing',
+        value: `\`${prefix}autofix\` • \`${prefix}fix\` • \`${prefix}repair\` *(Diagnose & auto-heal all commands, permissions, database pointers, and ghost channels)*`
+      },
       {
         name: '🎂 Birthdays',
         value: `\`${prefix}bday list\` • \`${prefix}bday remove\` • \`${prefix}bday set <DD/MM/YYYY>\` • \`${prefix}bday setup <#wish> [#input] [@role]\` • \`${prefix}bday view [@user]\``
