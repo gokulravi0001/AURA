@@ -69,6 +69,11 @@ module.exports = {
       sub
         .setName('off')
         .setDescription('Disable OP Tag clickable role selector')
+    )
+    .addSubcommand(sub =>
+      sub
+        .setName('sync')
+        .setDescription('Send the clickable role-choice DM to members who already have the Server Tag')
     ),
   name: 'optag',
   description: 'Configure multi-role clickable selector (max 4) for Server Tag adopters',
@@ -123,6 +128,28 @@ module.exports = {
       return interaction.reply({ embeds: [embed], ephemeral: true });
     }
 
+    if (sub === 'sync') {
+      if (!activeSettings?.opTag?.enabled || !activeSettings?.opTag?.roles?.length) {
+        return interaction.reply({
+          content: '⚠️ OP Tag is not configured or is currently OFF. Run `/optag set` first.',
+          ephemeral: true
+        });
+      }
+      if (typeof interaction.deferReply === 'function') {
+        await interaction.deferReply({ ephemeral: true });
+      }
+      const syncResult = await opTagService.promptExistingTagHolders(interaction.guild, activeSettings, client);
+      const embed = buildStatusEmbed(interaction.guild, activeSettings)
+        .setDescription(
+          `📨 **Existing Tag Holders Synced!**\n` +
+          `• Sent clickable role DM to **${syncResult.prompted}** member(s) who already had the tag.\n` +
+          `• Skipped (already have an OP Tag role): **${syncResult.skippedAlreadyHasRole}**`
+        );
+      return typeof interaction.editReply === 'function' && interaction.deferred
+        ? interaction.editReply({ embeds: [embed] })
+        : interaction.reply({ embeds: [embed], ephemeral: true });
+    }
+
     if (sub === 'set') {
       const rawPairs = [
         { role: interaction.options.getRole('role1'), emoji: interaction.options.getString('emoji1') },
@@ -167,6 +194,10 @@ module.exports = {
       const channel = interaction.options.getChannel('channel');
       const nextChannelId = channel ? channel.id : (activeSettings?.opTag?.channelId || null);
 
+      if (typeof interaction.deferReply === 'function') {
+        await interaction.deferReply({ ephemeral: true });
+      }
+
       const updated = await guildService.updateSettings(interaction.guild.id, {
         'modules.server_tag_role': true,
         'opTag.enabled': true,
@@ -176,13 +207,18 @@ module.exports = {
         'opTag.updatedAt': new Date()
       });
 
+      const promptStats = await opTagService.promptExistingTagHolders(interaction.guild, updated, client);
+
       const embed = buildStatusEmbed(interaction.guild, updated)
         .setDescription(
           `✅ **OP Tag configured with ${configuredRoles.length} role(s)!**\n` +
-          `Whenever a member adopts **${interaction.guild.name}**'s server tag, AURA will send a clickable embed so they can pick their role & emoji.`
+          `• Sent clickable role DM to **${promptStats.prompted}** member(s) who already have the tag.\n` +
+          `• New tag adopters will also automatically receive the clickable role selector.`
         );
 
-      return interaction.reply({ embeds: [embed], ephemeral: true });
+      return typeof interaction.editReply === 'function' && interaction.deferred
+        ? interaction.editReply({ embeds: [embed] })
+        : interaction.reply({ embeds: [embed], ephemeral: true });
     }
   },
 
@@ -221,6 +257,19 @@ module.exports = {
       return message.reply({ embeds: [buildStatusEmbed(message.guild, updated).setDescription('🟢 **OP Tag turned ON.**')] });
     }
 
+    if (sub === 'sync') {
+      if (!activeSettings?.opTag?.enabled || !activeSettings?.opTag?.roles?.length) {
+        return message.reply('⚠️ OP Tag is not configured or is currently OFF. Run `/optag set` or `+optag set @role1...` first.');
+      }
+      const syncResult = await opTagService.promptExistingTagHolders(message.guild, activeSettings, client);
+      return message.reply({
+        embeds: [
+          buildStatusEmbed(message.guild, activeSettings)
+            .setDescription(`📨 Sent clickable role DM to **${syncResult.prompted}** member(s) who already had the server tag.`)
+        ]
+      });
+    }
+
     if (sub === 'set') {
       const mentionedRoles = Array.from(message.mentions?.roles?.values?.() || []);
       if (mentionedRoles.length === 0) {
@@ -255,8 +304,13 @@ module.exports = {
         'opTag.updatedAt': new Date()
       });
 
+      const promptStats = await opTagService.promptExistingTagHolders(message.guild, updated, client);
+
       return message.reply({
-        embeds: [buildStatusEmbed(message.guild, updated).setDescription(`✅ **OP Tag configured with ${configuredRoles.length} role(s)!**`)]
+        embeds: [
+          buildStatusEmbed(message.guild, updated)
+            .setDescription(`✅ **OP Tag configured with ${configuredRoles.length} role(s)!** Sent clickable role DM to **${promptStats.prompted}** existing tag holder(s).`)
+        ]
       });
     }
 

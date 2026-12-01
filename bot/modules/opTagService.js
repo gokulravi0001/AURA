@@ -126,6 +126,67 @@ const opTagService = {
   },
 
   /**
+   * Send clickable role-selection DMs to members who ALREADY have the server tag
+   */
+  async promptExistingTagHolders(guild, settings, client = null, options = {}) {
+    if (!guild || !settings?.opTag?.enabled || !settings?.opTag?.roles?.length) {
+      return { checked: 0, prompted: 0, skippedAlreadyHasRole: 0, failedDm: 0 };
+    }
+
+    const roles = settings.opTag.roles.slice(0, MAX_OPTAG_ROLES);
+    const roleIds = new Set(roles.map(r => r.roleId));
+    const targetTagGuildId = settings.serverTagRole?.serverTagId || guild.id;
+
+    let checked = 0;
+    let prompted = 0;
+    let skippedAlreadyHasRole = 0;
+    let failedDm = 0;
+
+    if (typeof guild.members?.fetch === 'function' && (!guild.members.cache || guild.members.cache.size <= 1)) {
+      await guild.members.fetch().catch(() => {});
+    }
+
+    const members = guild.members?.cache ? Array.from(guild.members.cache.values()) : [];
+    for (const member of members) {
+      if (!member || member.user?.bot) continue;
+      checked++;
+
+      const evaluation = serverTagService.evaluateMemberTagStatus(member, targetTagGuildId);
+      if (evaluation.status !== 'has_tag') continue;
+
+      const alreadyHasOpRole = Array.from(roleIds).some(id => member.roles?.cache?.has(id));
+      if (alreadyHasOpRole && !options.includeAlreadyAssigned) {
+        skippedAlreadyHasRole++;
+        continue;
+      }
+
+      const payload = this.buildChoiceMessage(guild, member, settings);
+      let sent = false;
+
+      if (typeof member.send === 'function') {
+        try {
+          await member.send(payload);
+          sent = true;
+          prompted++;
+        } catch {
+          failedDm++;
+        }
+      }
+
+      if (!sent && settings.opTag.channelId) {
+        const channel = guild.channels?.cache?.get(settings.opTag.channelId);
+        if (channel && typeof channel.send === 'function') {
+          await channel.send(payload).catch(() => {});
+          prompted++;
+        }
+      }
+    }
+
+    logger.info(`[OPTag] Prompted ${prompted} existing tag holder(s) in ${guild.name} (checked: ${checked}, skipped: ${skippedAlreadyHasRole}, dmFailed: ${failedDm})`);
+    return { checked, prompted, skippedAlreadyHasRole, failedDm };
+  },
+
+  /**
    * Remove all configured OP Tag roles if a member removes or switches their server tag
    */
   async handleTagRemoved(member, settings) {

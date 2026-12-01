@@ -2757,6 +2757,27 @@ function createServerTagTestContext(options = {}) {
 
     const memberRoles = new Set();
     let promptSentPayload = null;
+    let existingHolderDmPayload = null;
+
+    const mockExistingHolder = {
+      id: 'mem_existing_tag',
+      guild: null,
+      user: {
+        id: 'mem_existing_tag',
+        tag: 'AlreadyWearing#0001',
+        bot: false,
+        primaryGuild: {
+          identityGuildId: 'guild_optag_1',
+          identityEnabled: true,
+          tag: 'AURA',
+          badge: 'b1'
+        }
+      },
+      roles: {
+        cache: { has: () => false }
+      },
+      send: async (payload) => { existingHolderDmPayload = payload; }
+    };
 
     const mockMember = {
       id: 'mem_optag_1',
@@ -2790,12 +2811,15 @@ function createServerTagTestContext(options = {}) {
         ])
       },
       members: {
-        cache: new Collection([['mem_optag_1', mockMember]]),
+        cache: new Collection([
+          ['mem_optag_1', mockMember],
+          ['mem_existing_tag', mockExistingHolder]
+        ]),
         me: {
           permissions: { has: () => true },
           roles: { highest: { position: 10 } }
         },
-        fetch: async () => mockMember
+        fetch: async (id) => (id === 'mem_existing_tag' ? mockExistingHolder : mockMember)
       }
     };
 
@@ -2803,6 +2827,7 @@ function createServerTagTestContext(options = {}) {
       guilds: { cache: new Collection([['guild_optag_1', mockGuild]]) }
     };
     mockMember.guild = mockGuild;
+    mockExistingHolder.guild = mockGuild;
 
     let savedSettings = {
       guildId: 'guild_optag_1',
@@ -2837,6 +2862,7 @@ function createServerTagTestContext(options = {}) {
     assert.strictEqual(savedSettings.opTag.roles.length, 4);
     assert.strictEqual(savedSettings.opTag.roles[2].emoji, '💎');
     assert.ok(setReply?.embeds?.[0]?.data?.description?.includes('4 role(s)'));
+    assert.ok(existingHolderDmPayload?.embeds?.[0]?.data?.title?.includes('Choose Your Server Tag Role'), 'Existing tag holder must receive clickable DM immediately');
 
     // 2. Member adopts server tag -> clickable embed with 4 emoji buttons is sent
     const oldUser = { id: 'mem_optag_1', partial: false, primaryGuild: null };
