@@ -21,6 +21,7 @@ module.exports = {
         .addChoices(
           { name: 'All Systems (Recommended)', value: 'all' },
           { name: 'Slash Commands Sync', value: 'slash' },
+          { name: 'Remove Duplicate Commands', value: 'duplicates' },
           { name: 'Database & Channel Pointers', value: 'database' },
           { name: 'Voice Lounges & Statuses', value: 'voice' }
         )

@@ -38,34 +38,66 @@ const autofixService = {
     let ghostVoiceCleared = 0;
     let slashSynced = false;
     let slashCount = 0;
+    let duplicatesRemoved = 0;
 
-    // 1. DISCORD SLASH COMMANDS RE-SYNC
-    if (scope === 'all' || scope === 'slash' || scope === 'commands') {
+    // 1. DISCORD SLASH COMMANDS RE-SYNC & DUPLICATE CLEANUP
+    if (scope === 'all' || scope === 'slash' || scope === 'commands' || scope === 'duplicates' || scope === 'dedupe') {
       try {
         const token = process.env.DISCORD_BOT_TOKEN;
         const clientId = process.env.DISCORD_CLIENT_ID || client?.user?.id;
 
+        const seenNames = new Set();
         const slashCommands = [];
         if (client?.commands && typeof client.commands.values === 'function') {
           for (const cmd of client.commands.values()) {
             if (cmd.data && typeof cmd.data.toJSON === 'function') {
-              slashCommands.push(cmd.data.toJSON());
+              const json = cmd.data.toJSON();
+              if (seenNames.has(json.name)) {
+                duplicatesRemoved++;
+                continue;
+              }
+              seenNames.add(json.name);
+              slashCommands.push(json);
             }
           }
         }
 
         if (token && clientId && slashCommands.length > 0) {
           const rest = new REST({ version: '10' }).setToken(token);
+
+          // 1a. Check and clear guild-scoped commands to eliminate duplicates with global commands
+          const existingGuildCmds = await rest.get(
+            Routes.applicationGuildCommands(clientId, guild.id)
+          ).catch(() => []);
+
+          if (Array.isArray(existingGuildCmds) && existingGuildCmds.length > 0) {
+            await rest.put(
+              Routes.applicationGuildCommands(clientId, guild.id),
+              { body: [] }
+            );
+            duplicatesRemoved += existingGuildCmds.length;
+          }
+
+          // 1b. Overwrite global application commands cleanly (single source of truth, zero duplicates)
           await rest.put(
-            Routes.applicationGuildCommands(clientId, guild.id),
+            Routes.applicationCommands(clientId),
             { body: slashCommands }
           );
+
           slashSynced = true;
           slashCount = slashCommands.length;
-          repairs.push(`⚡ Synchronized **${slashCount}** application slash commands directly to this server.`);
+          repairs.push(
+            duplicatesRemoved > 0
+              ? `🧹 Removed **${duplicatesRemoved}** duplicate command(s) and synced **${slashCount}** clean global slash commands.`
+              : `⚡ Synchronized **${slashCount}** global slash commands with zero duplicates.`
+          );
         } else if (slashCommands.length > 0) {
           slashCount = slashCommands.length;
-          repairs.push(`⚡ Verified in-memory command registry: **${slashCount}** commands active.`);
+          repairs.push(
+            duplicatesRemoved > 0
+              ? `🧹 Removed **${duplicatesRemoved}** duplicate in-memory command(s); **${slashCount}** unique commands active.`
+              : `⚡ Verified in-memory command registry: **${slashCount}** unique commands active.`
+          );
         }
       } catch (err) {
         logger.warn(`[AutoFix] Slash command sync note for ${guild.id}:`, err.message);
@@ -253,6 +285,7 @@ const autofixService = {
       dbRepairsCount,
       ghostVoiceCleared,
       slashCount,
+      duplicatesRemoved,
       embed
     };
   }

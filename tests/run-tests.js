@@ -2359,7 +2359,10 @@ function createServerTagTestContext(options = {}) {
       guilds: {
         cache: new Map([[mockGuild.id, mockGuild]])
       },
-      commands: new Map([['autofix', autofixCmd]])
+      commands: new Map([
+        ['autofix', autofixCmd],
+        ['autofix_dup', autofixCmd]
+      ])
     };
 
     // Run service diagnosis
@@ -2385,6 +2388,8 @@ function createServerTagTestContext(options = {}) {
     });
     assert.ok(results.repairs.length >= 0, 'Autofix service should produce repairs array');
     assert.ok(results.embed, 'Autofix service should produce report embed');
+    assert.strictEqual(results.duplicatesRemoved, 1, 'Autofix service should detect and deduplicate duplicate commands');
+    assert.strictEqual(results.slashCount, 1);
 
     // Run command via slash execute
     let repliedPayload = null;
