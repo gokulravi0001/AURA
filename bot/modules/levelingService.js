@@ -143,7 +143,11 @@ const levelingService = {
       }
     }
 
-    targetChannel.send({ embeds: [embed] }).catch(() => {});
+    targetChannel.send({
+      content: `<@${author.id}>`,
+      embeds: [embed],
+      allowedMentions: { users: [author.id] }
+    }).catch(() => {});
   }
 };
 

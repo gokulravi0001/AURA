@@ -2655,6 +2655,42 @@ function createServerTagTestContext(options = {}) {
     auditService.recordAction = origRecordAction;
   });
 
+  // Test 43: Level-Up Announcement Mentions Member
+  await asyncTest('Leveling: Level-up announcement includes member mention in message content', async () => {
+    let sentPayload = null;
+    const mockMsg = {
+      guild: {
+        channels: { cache: new Collection() },
+        roles: { cache: new Collection() },
+        members: { me: { permissions: { has: () => true } } }
+      },
+      author: {
+        id: 'member_lvl_99',
+        username: 'LevelStar',
+        displayAvatarURL: () => 'https://cdn.discordapp.com/embed/avatars/0.png'
+      },
+      member: {
+        roles: { cache: new Collection() }
+      },
+      channel: {
+        send: async (payload) => { sentPayload = payload; }
+      }
+    };
+
+    const mockSettings = {
+      leveling: {
+        roleRewards: [],
+        levelUpMessage: '🎉 Congratulations {user}, you leveled up to **Level {level}**!'
+      }
+    };
+
+    await levelingService.handleLevelUp(mockMsg, 5, mockSettings);
+    assert.strictEqual(sentPayload?.content, '<@member_lvl_99>');
+    assert.deepStrictEqual(sentPayload?.allowedMentions, { users: ['member_lvl_99'] });
+    assert.ok(sentPayload?.embeds?.[0]?.data?.description?.includes('<@member_lvl_99>'));
+    assert.ok(sentPayload?.embeds?.[0]?.data?.description?.includes('Level 5'));
+  });
+
   guildService.getSettings = originalGetSettings;
   guildService.updateSettings = originalUpdateSettings;
 
