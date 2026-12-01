@@ -59,7 +59,7 @@ const opTagService = {
       .setTitle(`🏷️ Choose Your Server Tag Role — ${guild.name}`)
       .setDescription(
         `Welcome <@${member.id}>! Thanks for adopting **${guild.name}**'s server tag!\n` +
-        `Click one of the buttons below to claim your role with its emoji:\n\n` +
+        `Click one of the buttons below to claim your role with its emoji *(only 1 role can be active at a time — choosing another replaces your current one)*:\n\n` +
         roleLines.join('\n')
       )
       .setFooter({ text: 'You can click a different button anytime to switch your OP Tag role.' })
@@ -211,19 +211,35 @@ const opTagService = {
     }
 
     try {
-      // Remove any other OP Tag roles so the member holds their selected one
+      const alreadyHasChosen = Boolean(member.roles?.cache?.has(roleId));
+      const replacedNames = [];
+
+      // Enforce single active OP Tag role: remove any other OP Tag role(s) before assigning the new one
       for (const entry of settings.opTag.roles) {
         if (entry.roleId !== roleId && member.roles?.cache?.has(entry.roleId)) {
-          await member.roles.remove(entry.roleId, 'Switched OP Tag role').catch(() => {});
+          await member.roles.remove(entry.roleId, 'Switched OP Tag role (unique role replacement)');
+          const oldRole = guild.roles?.cache?.get(entry.roleId);
+          replacedNames.push(oldRole?.name || entry.label || 'previous role');
         }
       }
 
-      if (!member.roles?.cache?.has(roleId)) {
+      if (alreadyHasChosen && replacedNames.length === 0) {
+        return interaction.reply({
+          content: `ℹ️ You already have ${chosenEntry.emoji} **${validation.role.name}** active in **${guild.name}**!`,
+          ephemeral: true
+        });
+      }
+
+      if (!alreadyHasChosen) {
         await member.roles.add(roleId, `OP Tag selection (${chosenEntry.emoji})`);
       }
 
+      const message = replacedNames.length > 0
+        ? `🔄 Replaced **${replacedNames.join(', ')}** with ${chosenEntry.emoji} **${validation.role.name}** in **${guild.name}**!`
+        : `✅ You chose ${chosenEntry.emoji} **${validation.role.name}** and received the role in **${guild.name}**!`;
+
       return interaction.reply({
-        content: `✅ You chose ${chosenEntry.emoji} **${validation.role.name}** and received the role in **${guild.name}**!`,
+        content: message,
         ephemeral: true
       });
     } catch (err) {

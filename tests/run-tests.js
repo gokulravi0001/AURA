@@ -2862,14 +2862,17 @@ function createServerTagTestContext(options = {}) {
     assert.strictEqual(memberRoles.has('role_2'), true);
     assert.ok(pickReply1?.content?.includes('Volt'));
 
-    // 4. Member clicks Role 3 button -> switches cleanly (removes Role 2, adds Role 3)
+    // 4. Member clicks Role 3 button -> replaces Role 2 with Role 3 (only 1 role active at a time)
+    let pickReply2 = null;
     await opTagService.handleButtonPick({
       customId: 'optag_pick:guild_optag_1:role_3',
       user: { id: 'mem_optag_1' },
-      reply: async () => {}
+      reply: async (d) => { pickReply2 = d; }
     }, mockClient);
     assert.strictEqual(memberRoles.has('role_2'), false);
     assert.strictEqual(memberRoles.has('role_3'), true);
+    assert.strictEqual(memberRoles.size, 1);
+    assert.ok(pickReply2?.content?.includes('Replaced **Volt**'));
 
     // 5. Member removes tag -> OP Tag role is removed
     const prevUser = { id: 'mem_optag_1', partial: false, primaryGuild: { ...mockMember.user.primaryGuild } };

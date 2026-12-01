@@ -135,13 +135,18 @@ module.exports = {
         return interaction.reply({ content: '⚠️ Please provide at least 1 role (max 4).', ephemeral: true });
       }
 
-      // Deduplicate roles while preserving order and enforcing max 4
+      // Enforce unique roles and max 4
       const seenRoleIds = new Set();
       const configuredRoles = [];
 
       for (let i = 0; i < rawPairs.length && configuredRoles.length < opTagService.MAX_OPTAG_ROLES; i++) {
         const { role, emoji } = rawPairs[i];
-        if (seenRoleIds.has(role.id)) continue;
+        if (seenRoleIds.has(role.id)) {
+          return interaction.reply({
+            content: `⚠️ All OP Tag roles must be **unique** — <@&${role.id}> was selected more than once.`,
+            ephemeral: true
+          });
+        }
 
         const validation = await serverTagService.validateRoleConfiguration(interaction.guild, role.id);
         if (!validation.valid) {
