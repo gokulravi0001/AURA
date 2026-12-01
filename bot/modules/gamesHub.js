@@ -19,8 +19,9 @@ const gamesHub = {
    */
   async buildHubEmbed(guild, guildDoc, user, isAdmin) {
     const c = guildDoc?.countingGame;
+    const mistakeMode = c?.continueOnMistake !== false ? 'Continue from next number' : 'Reset to 1';
     const countingText = c?.channelId
-      ? `• **Channel:** <#${c.channelId}>\n• **Current Count:** \`${c.currentNumber || 0}\` • **Server Record:** 🏆 \`${c.highScore || 0}\``
+      ? `• **Channel:** <#${c.channelId}>\n• **Current Count:** \`${c.currentNumber || 0}\` • **Server Record:** 🏆 \`${c.highScore || 0}\`\n• **On Mistake:** ${mistakeMode}`
       : '*Counting game channel is not configured.*';
 
     const w = guildDoc?.wordChainGame;
@@ -104,7 +105,12 @@ const gamesHub = {
           .setValue('act_game_setup_wordchain')
           .setLabel('Set Word Chain Channel')
           .setDescription('Choose where members play word chain')
-          .setEmoji('🔗')
+          .setEmoji('🔗'),
+        new StringSelectMenuOptionBuilder()
+          .setValue('act_game_toggle_counting_mistake')
+          .setLabel('Toggle Counting Mistake Mode')
+          .setDescription('Switch between Continue from next number vs Reset to 1')
+          .setEmoji('🔁')
       );
     }
 
@@ -252,6 +258,28 @@ const gamesHub = {
         .setChannelTypes(ChannelType.GuildText);
       const row = new ActionRowBuilder().addComponents(channelSelect);
       return interaction.reply({ content: '🔗 **Select the text channel for the word chain game:**', components: [row], ephemeral: true });
+    }
+
+    if (selected === 'act_game_toggle_counting_mistake') {
+      if (!isAdmin) return interaction.reply({ content: '🚫 Administrator permission required.', ephemeral: true });
+      const guildDoc = await Guild.findOne({ guildId: interaction.guild.id });
+      const currentContinue = guildDoc?.countingGame?.continueOnMistake !== false;
+      const nextContinue = !currentContinue;
+
+      await Guild.updateOne(
+        { guildId: interaction.guild.id },
+        { $set: { 'countingGame.continueOnMistake': nextContinue } },
+        { upsert: true }
+      );
+      const guildService = require('../../shared/guildService');
+      guildService.invalidateCache(interaction.guild.id);
+
+      return interaction.reply({
+        content: nextContinue
+          ? '🔁 **Counting Mistake Mode:** Members will now **continue from the next number** if someone makes a mistake (no reset to 1).'
+          : '🔁 **Counting Mistake Mode:** Counting will now **reset to 1** when someone makes a mistake.',
+        ephemeral: true
+      });
     }
   },
 

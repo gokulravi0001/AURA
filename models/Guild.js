@@ -119,6 +119,7 @@ const GuildSchema = new mongoose.Schema({
     currentNumber: { type: Number, default: 0 },
     lastUserId: { type: String, default: null },
     allowConsecutive: { type: Boolean, default: false },
+    continueOnMistake: { type: Boolean, default: true },
     highScore: { type: Number, default: 0 }
   },
 

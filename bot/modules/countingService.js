@@ -10,13 +10,27 @@ const countingService = {
     if (!/^-?\d+$/.test(content)) return false;
 
     const submittedNumber = parseInt(content, 10);
-    const counting = settings.countingGame || { currentNumber: 0, lastUserId: null, allowConsecutive: false, highScore: 0 };
+    const counting = settings.countingGame || {
+      currentNumber: 0,
+      lastUserId: null,
+      allowConsecutive: false,
+      continueOnMistake: true,
+      highScore: 0
+    };
     const expectedNumber = (counting.currentNumber || 0) + 1;
+    const continueOnMistake = counting.continueOnMistake !== false;
 
     // Check consecutive user (same user counting twice in a row)
     if (!counting.allowConsecutive && counting.lastUserId === message.author.id && counting.currentNumber > 0) {
       await message.react('❌').catch(() => {});
-      const brokenCount = counting.currentNumber;
+
+      if (continueOnMistake) {
+        await message.channel.send(
+          `⚠️ <@${message.author.id}>, you cannot count two numbers in a row! Wait for someone else to say **${expectedNumber}**!`
+        );
+        return true;
+      }
+
       await message.channel.send(`⚠️ <@${message.author.id}> ruined the streak! You cannot count two numbers in a row. Count resets to **0**! (Highest Streak: **${counting.highScore}**)`);
 
       await Guild.updateOne(
@@ -38,6 +52,14 @@ const countingService = {
     // Check correct number
     if (submittedNumber !== expectedNumber) {
       await message.react('❌').catch(() => {});
+
+      if (continueOnMistake) {
+        await message.channel.send(
+          `❌ <@${message.author.id}> said **${submittedNumber}**, but the next number is **${expectedNumber}**! Keep going from **${expectedNumber}**!`
+        );
+        return true;
+      }
+
       const brokenCount = counting.currentNumber;
       await message.channel.send(`❌ <@${message.author.id}> said **${submittedNumber}**, but the next number was **${expectedNumber}**! The streak ended at **${brokenCount}**. Starting over at **1**!`);
 

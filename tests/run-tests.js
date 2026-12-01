@@ -2691,6 +2691,57 @@ function createServerTagTestContext(options = {}) {
     assert.ok(sentPayload?.embeds?.[0]?.data?.description?.includes('Level 5'));
   });
 
+  // Test 44: Counting Game Continue on Mistake
+  await asyncTest('Counting: Continues from next number on wrong number or consecutive user without resetting to 1', async () => {
+    const countingService = require('../bot/modules/countingService');
+    const sentMessages = [];
+    const reactions = [];
+
+    const mockSettings = {
+      countingGame: {
+        enabled: true,
+        channelId: 'chan_count',
+        currentNumber: 10,
+        lastUserId: 'user_1',
+        allowConsecutive: false,
+        continueOnMistake: true,
+        highScore: 10
+      }
+    };
+
+    const makeMsg = (userId, content) => ({
+      content,
+      guild: { id: 'guild_count' },
+      author: { id: userId, bot: false },
+      channel: {
+        id: 'chan_count',
+        send: async (txt) => { sentMessages.push(txt); }
+      },
+      react: async (emoji) => { reactions.push(emoji); }
+    });
+
+    // 1. User 2 enters wrong number (99 instead of 11) -> keeps currentNumber at 10
+    await countingService.handleMessage(makeMsg('user_2', '99'), mockSettings);
+    assert.strictEqual(mockSettings.countingGame.currentNumber, 10);
+    assert.ok(sentMessages[0].includes('next number is **11**'));
+
+    // 2. User 1 tries to count twice in a row -> keeps currentNumber at 10
+    await countingService.handleMessage(makeMsg('user_1', '11'), mockSettings);
+    assert.strictEqual(mockSettings.countingGame.currentNumber, 10);
+    assert.ok(sentMessages[1].includes('Wait for someone else to say **11**'));
+
+    // 3. User 2 now enters 11 -> succeeds and advances to 11!
+    await countingService.handleMessage(makeMsg('user_2', '11'), mockSettings);
+    assert.strictEqual(mockSettings.countingGame.currentNumber, 11);
+    assert.strictEqual(mockSettings.countingGame.lastUserId, 'user_2');
+    assert.strictEqual(reactions[reactions.length - 1], '✅');
+
+    // 4. When continueOnMistake is explicitly false -> resets to 0
+    mockSettings.countingGame.continueOnMistake = false;
+    await countingService.handleMessage(makeMsg('user_3', '50'), mockSettings);
+    assert.strictEqual(mockSettings.countingGame.currentNumber, 0);
+  });
+
   guildService.getSettings = originalGetSettings;
   guildService.updateSettings = originalUpdateSettings;
 
