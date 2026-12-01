@@ -2173,18 +2173,33 @@ function createServerTagTestContext(options = {}) {
     Guild.create = origGuildCreate;
   });
 
-  await test('Comprehensive Command Maintenance Audit: All Slash & Prefix (+) Commands Operate Cleanly', async () => {
+  await asyncTest('Comprehensive Command Maintenance Audit: All Slash & Prefix (+) Commands Operate Cleanly', async () => {
     const fs = require('fs');
     const path = require('path');
+    const UserXP = require('../models/UserXP');
+    const Invite = require('../models/Invite');
+    const MemberInvite = require('../models/MemberInvite');
     const commandsDir = path.join(__dirname, '../bot/commands');
     const categories = fs.readdirSync(commandsDir);
 
     const origGuildFindOne = Guild.findOne;
+    const origUserXPFind = UserXP.find;
+    const origUserXPFindOne = UserXP.findOne;
+    const origUserXPCountDocuments = UserXP.countDocuments;
+    const origInviteFindOne = Invite.findOne;
+    const origInviteFind = Invite.find;
+    const origMemberInviteFindOne = MemberInvite.findOne;
     Guild.findOne = async () => ({
       guildId: 'guild_1',
       modules: { birthdays: true, leveling: true, voice: true },
       save: async () => {}
     });
+    UserXP.find = () => ({ sort: () => ({ limit: () => ({ lean: async () => [] }) }) });
+    UserXP.findOne = async () => null;
+    UserXP.countDocuments = async () => 0;
+    Invite.findOne = async () => null;
+    Invite.find = () => ({ sort: () => ({ limit: () => ({ lean: async () => [] }) }) });
+    MemberInvite.findOne = async () => null;
 
     const mockClient = {
       user: { id: 'bot_aura_1', tag: 'AURA#0001', username: 'AURA', displayAvatarURL: () => 'https://cdn.discordapp.com/embed/avatars/0.png' },
@@ -2203,7 +2218,8 @@ function createServerTagTestContext(options = {}) {
             members: {
               cache: new Collection(),
               fetch: async () => null,
-              fetchMe: async () => ({ id: 'bot_aura_1', permissions: { has: () => true }, roles: { highest: { position: 10 } } })
+              me: { id: 'bot_aura_1', permissions: { has: () => true }, permissionsIn: () => ({ has: () => true }), roles: { highest: { position: 10 } } },
+              fetchMe: async () => ({ id: 'bot_aura_1', permissions: { has: () => true }, permissionsIn: () => ({ has: () => true }), roles: { highest: { position: 10 } } })
             },
             roles: { cache: new Collection() },
             emojis: { cache: new Collection() },
@@ -2269,8 +2285,10 @@ function createServerTagTestContext(options = {}) {
           users: new Collection(),
           members: new Collection()
         },
+        attachments: new Collection(),
         reply: async () => ({
-          edit: async () => {}
+          edit: async () => {},
+          delete: async () => {}
         })
       };
 
@@ -2301,6 +2319,12 @@ function createServerTagTestContext(options = {}) {
     assert.ok(updatedPayload?.embeds[0].data.title.includes('Command Directory & Guide'));
 
     Guild.findOne = origGuildFindOne;
+    UserXP.find = origUserXPFind;
+    UserXP.findOne = origUserXPFindOne;
+    UserXP.countDocuments = origUserXPCountDocuments;
+    Invite.findOne = origInviteFindOne;
+    Invite.find = origInviteFind;
+    MemberInvite.findOne = origMemberInviteFindOne;
   });
 
   // Test 40: Autofix Service & Command verification
@@ -2412,6 +2436,119 @@ function createServerTagTestContext(options = {}) {
     assert.ok(editedPrefixPayload?.embeds[0].data.title.includes('Auto-Fix'));
 
     Guild.findOne = origGuildFindOne;
+  });
+
+  // Test 41: Per-Server /offline & /online Commands (Bot Owner Only)
+  await asyncTest('Per-Server Offline/Online: Bot owner only, isolated per guild, blocks other commands in offline guild only', async () => {
+    const offlineCmd = require('../bot/commands/general/offline');
+    const onlineCmd = require('../bot/commands/general/online');
+    const pingCmd = require('../bot/commands/general/ping');
+    const interactionCreateEvent = require('../bot/events/client/interactionCreate');
+    const messageCreateEvent = require('../bot/events/client/messageCreate');
+    const auditService = require('../shared/auditService');
+    const origRecordAction = auditService.recordAction;
+    auditService.recordAction = async () => {};
+
+    const guildStates = new Map([
+      ['guild_A', { guildId: 'guild_A', prefix: '+', botOffline: false, modules: {} }],
+      ['guild_B', { guildId: 'guild_B', prefix: '+', botOffline: false, modules: {} }]
+    ]);
+
+    guildService.getSettings = async (gId) => guildStates.get(gId);
+    guildService.updateSettings = async (gId, data) => {
+      const next = { ...(guildStates.get(gId) || { guildId: gId, prefix: '+' }), ...data };
+      guildStates.set(gId, next);
+      return next;
+    };
+
+    const mockClient = {
+      user: { id: 'bot_aura' },
+      ws: { ping: 35 },
+      commands: new Map([
+        ['offline', offlineCmd],
+        ['online', onlineCmd],
+        ['ping', pingCmd]
+      ]),
+      prefixCommands: new Map([
+        ['offline', offlineCmd],
+        ['online', onlineCmd],
+        ['ping', pingCmd]
+      ]),
+      aliases: new Map()
+    };
+
+    // 1. Non-owner is denied /offline and /online
+    let deniedReply = null;
+    await offlineCmd.execute({
+      guildId: 'guild_A',
+      guild: { id: 'guild_A', name: 'Server A' },
+      user: { id: 'regular_admin_999', username: 'ServerAdmin' },
+      reply: async (d) => { deniedReply = d; }
+    }, mockClient);
+    assert.ok(deniedReply?.content?.includes('Access denied'));
+    assert.strictEqual(guildStates.get('guild_A').botOffline, false);
+
+    // 2. Bot Owner sets Server A offline
+    let offlineReply = null;
+    await offlineCmd.execute({
+      guildId: 'guild_A',
+      guild: { id: 'guild_A', name: 'Server A' },
+      user: { id: '1487429529717706842', username: 'BotOwner', tag: 'BotOwner#0001' },
+      reply: async (d) => { offlineReply = d; }
+    }, mockClient);
+    assert.ok(offlineReply?.embeds?.[0]?.data?.title?.includes('Offline Mode Enabled'));
+    assert.strictEqual(guildStates.get('guild_A').botOffline, true);
+    assert.strictEqual(guildStates.get('guild_B').botOffline, false, 'Server B must remain online');
+
+    // 3. Regular /ping and +ping in Server A are silently ignored while offline
+    let serverAPingReply = null;
+    await interactionCreateEvent.execute({
+      isChatInputCommand: () => true,
+      commandName: 'ping',
+      guildId: 'guild_A',
+      guild: { id: 'guild_A', name: 'Server A' },
+      user: { id: 'user_1', username: 'User1' },
+      options: { getSubcommand: () => null },
+      reply: async (d) => { serverAPingReply = d; }
+    }, mockClient);
+    assert.strictEqual(serverAPingReply, null, 'Server A should not respond to /ping when offline');
+
+    let serverAPrefixReply = null;
+    await messageCreateEvent.execute({
+      content: '+ping',
+      guild: { id: 'guild_A', name: 'Server A' },
+      author: { id: 'user_1', bot: false },
+      reply: async (d) => { serverAPrefixReply = d; }
+    }, mockClient);
+    assert.strictEqual(serverAPrefixReply, null, 'Server A should not respond to +ping when offline');
+
+    // 4. Server B still responds normally to /ping and +ping
+    let serverBPingReply = null;
+    await interactionCreateEvent.execute({
+      isChatInputCommand: () => true,
+      commandName: 'ping',
+      guildId: 'guild_B',
+      guild: { id: 'guild_B', name: 'Server B' },
+      user: { id: 'user_1', username: 'User1' },
+      options: { getSubcommand: () => null },
+      reply: async (d) => { serverBPingReply = d; }
+    }, mockClient);
+    assert.ok(serverBPingReply?.embeds?.[0]?.data?.title?.includes('Pong'), 'Server B must still respond to /ping');
+
+    // 5. Bot Owner can bring Server A back online with /online
+    let onlineReply = null;
+    await interactionCreateEvent.execute({
+      isChatInputCommand: () => true,
+      commandName: 'online',
+      guildId: 'guild_A',
+      guild: { id: 'guild_A', name: 'Server A' },
+      user: { id: '1487429529717706842', username: 'BotOwner', tag: 'BotOwner#0001' },
+      options: { getSubcommand: () => null },
+      reply: async (d) => { onlineReply = d; }
+    }, mockClient);
+    assert.ok(onlineReply?.embeds?.[0]?.data?.title?.includes('Online Mode Restored'));
+    assert.strictEqual(guildStates.get('guild_A').botOffline, false);
+    auditService.recordAction = origRecordAction;
   });
 
   guildService.getSettings = originalGetSettings;

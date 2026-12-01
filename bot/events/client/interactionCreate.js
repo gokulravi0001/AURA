@@ -30,6 +30,23 @@ module.exports = {
         });
       }
 
+      // Fetch Guild Settings once for per-server checks
+      const settings = interaction.guildId
+        ? await guildService.getSettings(interaction.guildId)
+        : null;
+
+      // 0c. Per-Server Offline Mode Check
+      if (settings?.botOffline) {
+        const isOwnerControlCmd =
+          interaction.isChatInputCommand() &&
+          (interaction.commandName === 'online' || interaction.commandName === 'offline') &&
+          isBotOwner(interaction.user.id, client);
+
+        if (!isOwnerControlCmd) {
+          return;
+        }
+      }
+
       // 1. Handle Slash Commands
       if (interaction.isChatInputCommand()) {
         const command = client.commands.get(interaction.commandName);
@@ -39,11 +56,6 @@ module.exports = {
             ephemeral: true
           });
         }
-
-        // Guild Check
-        const settings = interaction.guildId
-          ? await guildService.getSettings(interaction.guildId)
-          : null;
 
         // Module enabled check if command belongs to a specific module
         let sub = null;

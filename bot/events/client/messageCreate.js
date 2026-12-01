@@ -25,12 +25,28 @@ module.exports = {
   async execute(message, client) {
     if (!message || !message.guild) return;
 
-    // Track activity stats
-    statsService.recordMessage(message.guild.id);
-
     // Fetch Guild Settings
     const settings = await guildService.getSettings(message.guild.id);
     const prefix = settings?.prefix || '+';
+
+    // 0. Per-Server Offline Mode Check
+    if (settings?.botOffline) {
+      if (message.content.startsWith(prefix) && isBotOwner(message.author.id, client)) {
+        const args = message.content.slice(prefix.length).trim().split(/ +/);
+        const cmdName = args.shift()?.toLowerCase();
+        const resolved = client.aliases.get(cmdName) || cmdName;
+        if (resolved === 'online' || resolved === 'offline') {
+          const command = client.prefixCommands.get(resolved);
+          if (command) {
+            return await command.executePrefix(message, args, client, settings);
+          }
+        }
+      }
+      return;
+    }
+
+    // Track activity stats
+    statsService.recordMessage(message.guild.id);
 
     // Disboard or Bump Bot Message Detection (Auto Bump Tracker)
     if (message.author.bot) {

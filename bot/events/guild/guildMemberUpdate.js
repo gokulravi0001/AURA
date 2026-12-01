@@ -10,6 +10,7 @@ module.exports = {
       if (!newMember?.guild) return;
 
       const settings = await guildService.getSettings(newMember.guild.id);
+      if (settings?.botOffline) return;
 
       // 1. Membership Screening / Server Application Acceptance Tracking
       // Logs when a member who was previously pending screening accepts the server rules/application

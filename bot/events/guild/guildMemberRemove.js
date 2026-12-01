@@ -10,14 +10,15 @@ module.exports = {
   async execute(member, client) {
     if (!member || !member.guild) return;
 
+    // Fetch guild settings
+    const settings = await guildService.getSettings(member.guild.id);
+    if (settings?.botOffline) return;
+
     // Track leave in stats
     statsService.recordLeave(member.guild.id);
 
     // Queue dynamic VC status update if dynamic online/member stats are active
     voiceStatusService.queueDynamicStatusUpdate(member.guild, client);
-
-    // Fetch guild settings
-    const settings = await guildService.getSettings(member.guild.id);
 
     // 1. Update voice counters if enabled
     if (settings?.modules?.voice_counters && settings.voiceCounters?.enabled) {
