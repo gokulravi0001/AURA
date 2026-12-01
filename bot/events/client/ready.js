@@ -31,6 +31,22 @@ module.exports = {
     // Initialize Background Schedulers & Caches
     try {
       await client.application?.fetch().catch(() => {});
+
+      // Auto-sync global slash commands on startup so new commands appear in Discord automatically
+      if (client.commands?.size > 0 && client.application?.commands) {
+        const slashPayload = [];
+        for (const cmd of client.commands.values()) {
+          if (cmd.data && typeof cmd.data.toJSON === 'function') {
+            slashPayload.push(cmd.data.toJSON());
+          }
+        }
+        if (slashPayload.length > 0) {
+          await client.application.commands.set(slashPayload)
+            .then(() => logger.success(`Auto-synced ${slashPayload.length} global slash commands with Discord.`))
+            .catch(err => logger.warn(`Global slash command auto-sync failed: ${err.message}`));
+        }
+      }
+
       await whitelistService.init();
       birthdayService.init(client);
       bumpService.init(client);
