@@ -257,7 +257,7 @@ function buildPrefixHelpEmbed(prefix) {
       },
       {
         name: '📈 Server Tools & Growth',
-        value: `\`${prefix}counter setup\` • \`${prefix}counter update\` • \`${prefix}inv top\` • \`${prefix}inviterole set @role\` • \`${prefix}invites [@user]\` • \`${prefix}servertag [set @role|on|off|sync|status]\``
+        value: `\`${prefix}counter setup\` • \`${prefix}counter update\` • \`${prefix}inv top\` • \`${prefix}inviterole set @role\` • \`${prefix}invites [@user]\` • \`${prefix}optag set @r1 @r2...\` • \`${prefix}servertag [set @role|on|off|sync|status]\``
       },
       {
         name: '🎫 Support & Tickets',

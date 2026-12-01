@@ -193,6 +193,18 @@ const GuildSchema = new mongoose.Schema({
     },
     updatedBy: { type: String, default: null },
     updatedAt: { type: Date, default: null }
+  },
+
+  opTag: {
+    enabled: { type: Boolean, default: false },
+    channelId: { type: String, default: null },
+    roles: [{
+      roleId: { type: String, required: true },
+      emoji: { type: String, default: '🏷️' },
+      label: { type: String, default: null }
+    }],
+    updatedBy: { type: String, default: null },
+    updatedAt: { type: Date, default: null }
   }
 }, {
   timestamps: true

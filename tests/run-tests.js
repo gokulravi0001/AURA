@@ -2742,6 +2742,142 @@ function createServerTagTestContext(options = {}) {
     assert.strictEqual(mockSettings.countingGame.currentNumber, 0);
   });
 
+  // Test 45: /optag set (max 4 roles) + clickable embed on tag adoption + role switching
+  await asyncTest('OPTag: /optag set configures up to 4 roles, sends clickable embed on tag adoption, and assigns chosen role', async () => {
+    const optagCmd = require('../bot/commands/moderation/optag');
+    const opTagService = require('../bot/modules/opTagService');
+    const userUpdateEvent = require('../bot/events/client/userUpdate');
+
+    const roleMap = new Collection([
+      ['role_1', { id: 'role_1', name: 'Crimson', position: 2, managed: false, unicodeEmoji: '🔥' }],
+      ['role_2', { id: 'role_2', name: 'Volt', position: 2, managed: false, unicodeEmoji: '⚡' }],
+      ['role_3', { id: 'role_3', name: 'Diamond', position: 2, managed: false, unicodeEmoji: null }],
+      ['role_4', { id: 'role_4', name: 'Crown', position: 2, managed: false, unicodeEmoji: '👑' }]
+    ]);
+
+    const memberRoles = new Set();
+    let promptSentPayload = null;
+
+    const mockMember = {
+      id: 'mem_optag_1',
+      guild: null,
+      user: {
+        id: 'mem_optag_1',
+        tag: 'TagAdopter#0001',
+        bot: false,
+        primaryGuild: null
+      },
+      roles: {
+        cache: {
+          has: (id) => memberRoles.has(id)
+        },
+        add: async (id) => { memberRoles.add(id); },
+        remove: async (id) => { memberRoles.delete(id); }
+      }
+    };
+
+    const mockGuild = {
+      id: 'guild_optag_1',
+      name: 'OP Tag Guild',
+      roles: { cache: roleMap },
+      channels: {
+        cache: new Collection([
+          ['chan_optag', {
+            id: 'chan_optag',
+            name: 'tag-roles',
+            send: async (payload) => { promptSentPayload = payload; }
+          }]
+        ])
+      },
+      members: {
+        cache: new Collection([['mem_optag_1', mockMember]]),
+        me: {
+          permissions: { has: () => true },
+          roles: { highest: { position: 10 } }
+        },
+        fetch: async () => mockMember
+      }
+    };
+
+    const mockClient = {
+      guilds: { cache: new Collection([['guild_optag_1', mockGuild]]) }
+    };
+    mockMember.guild = mockGuild;
+
+    let savedSettings = {
+      guildId: 'guild_optag_1',
+      modules: { server_tag_role: true },
+      opTag: { enabled: false, channelId: null, roles: [] }
+    };
+
+    guildService.getSettings = async () => savedSettings;
+    guildService.updateSettings = async (gId, data) => {
+      if (data['opTag.enabled'] !== undefined) savedSettings.opTag.enabled = data['opTag.enabled'];
+      if (data['opTag.channelId'] !== undefined) savedSettings.opTag.channelId = data['opTag.channelId'];
+      if (data['opTag.roles'] !== undefined) savedSettings.opTag.roles = data['opTag.roles'];
+      return savedSettings;
+    };
+
+    // 1. Admin runs /optag set with 4 roles
+    let setReply = null;
+    await optagCmd.execute({
+      guild: mockGuild,
+      user: { id: 'admin_1', tag: 'Admin#0001' },
+      member: { id: 'admin_1', permissions: { has: () => true } },
+      options: {
+        getSubcommand: () => 'set',
+        getRole: (name) => roleMap.get(name.replace('role', 'role_')) || null,
+        getString: (name) => (name === 'emoji3' ? '💎' : null),
+        getChannel: () => ({ id: 'chan_optag' })
+      },
+      reply: async (d) => { setReply = d; }
+    }, mockClient, savedSettings);
+
+    assert.strictEqual(savedSettings.opTag.enabled, true);
+    assert.strictEqual(savedSettings.opTag.roles.length, 4);
+    assert.strictEqual(savedSettings.opTag.roles[2].emoji, '💎');
+    assert.ok(setReply?.embeds?.[0]?.data?.description?.includes('4 role(s)'));
+
+    // 2. Member adopts server tag -> clickable embed with 4 emoji buttons is sent
+    const oldUser = { id: 'mem_optag_1', partial: false, primaryGuild: null };
+    mockMember.user.primaryGuild = {
+      identityGuildId: 'guild_optag_1',
+      identityEnabled: true,
+      tag: 'AURA',
+      badge: 'b1'
+    };
+    await userUpdateEvent.execute(oldUser, mockMember.user, mockClient);
+
+    assert.ok(promptSentPayload?.embeds?.[0]?.data?.title?.includes('Choose Your Server Tag Role'));
+    assert.strictEqual(promptSentPayload?.components?.[0]?.components?.length, 4);
+    assert.strictEqual(promptSentPayload.components[0].components[0].data.custom_id, 'optag_pick:guild_optag_1:role_1');
+
+    // 3. Member clicks Role 2 button -> gets Role 2
+    let pickReply1 = null;
+    await opTagService.handleButtonPick({
+      customId: 'optag_pick:guild_optag_1:role_2',
+      user: { id: 'mem_optag_1' },
+      reply: async (d) => { pickReply1 = d; }
+    }, mockClient);
+    assert.strictEqual(memberRoles.has('role_2'), true);
+    assert.ok(pickReply1?.content?.includes('Volt'));
+
+    // 4. Member clicks Role 3 button -> switches cleanly (removes Role 2, adds Role 3)
+    await opTagService.handleButtonPick({
+      customId: 'optag_pick:guild_optag_1:role_3',
+      user: { id: 'mem_optag_1' },
+      reply: async () => {}
+    }, mockClient);
+    assert.strictEqual(memberRoles.has('role_2'), false);
+    assert.strictEqual(memberRoles.has('role_3'), true);
+
+    // 5. Member removes tag -> OP Tag role is removed
+    const prevUser = { id: 'mem_optag_1', partial: false, primaryGuild: { ...mockMember.user.primaryGuild } };
+    mockMember.user.primaryGuild = null;
+    await userUpdateEvent.execute(prevUser, mockMember.user, mockClient);
+    assert.strictEqual(memberRoles.has('role_3'), false);
+  });
+
   guildService.getSettings = originalGetSettings;
   guildService.updateSettings = originalUpdateSettings;
 

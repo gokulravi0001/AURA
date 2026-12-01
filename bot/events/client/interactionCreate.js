@@ -255,6 +255,13 @@ module.exports = {
           }
         }
 
+        // OP Tag role picker buttons: optag_pick:<guildId>:<roleId>
+        if (customId.startsWith('optag_pick:')) {
+          const opTagService = require('../../modules/opTagService');
+          await opTagService.handleButtonPick(interaction, client);
+          return;
+        }
+
         // Custom registered button handlers
         const handler = client.buttons.get(customId);
         if (handler) {
