@@ -20,6 +20,23 @@ function resolveRoleEmoji(emojiInput, role, index = 0) {
   return DEFAULT_EMOJIS[index] || '🏷️';
 }
 
+function parseButtonEmoji(emoji) {
+  if (!emoji || typeof emoji !== 'string') return '🏷️';
+  const trimmed = emoji.trim();
+  const customMatch = trimmed.match(/^<(a?):([a-zA-Z0-9_]+):(\d+)>$/);
+  if (customMatch) {
+    return {
+      animated: Boolean(customMatch[1]),
+      name: customMatch[2],
+      id: customMatch[3]
+    };
+  }
+  if (/^\d{17,20}$/.test(trimmed)) {
+    return { id: trimmed };
+  }
+  return trimmed;
+}
+
 function createRoleButton(guildId, entry, role) {
   const label = (role?.name || entry.label || 'Tag Role').slice(0, 80);
   const btn = new ButtonBuilder()
@@ -27,7 +44,7 @@ function createRoleButton(guildId, entry, role) {
     .setLabel(label)
     .setStyle(ButtonStyle.Secondary);
 
-  const emoji = entry.emoji || '🏷️';
+  const emoji = parseButtonEmoji(entry.emoji || '🏷️');
   try {
     btn.setEmoji(emoji);
   } catch {
@@ -44,13 +61,15 @@ const opTagService = {
   /**
    * Build the clickable role-selection embed + buttons for a tag adopter
    */
-  buildChoiceMessage(guild, member, settings) {
+  buildChoiceMessage(guild, member, settings, options = {}) {
     const roles = (settings?.opTag?.roles || []).slice(0, MAX_OPTAG_ROLES);
+    const isDm = Boolean(options.isDm);
 
     const roleLines = roles.map((entry, idx) => {
       const role = guild.roles?.cache?.get(entry.roleId);
       const emoji = entry.emoji || DEFAULT_EMOJIS[idx] || '🏷️';
-      const displayName = role ? `<@&${role.id}>` : `**${entry.label || 'Role'}**`;
+      const roleName = role?.name || entry.label || 'Role';
+      const displayName = !isDm && role ? `<@&${role.id}>` : `**@${roleName}**`;
       return `${emoji}  ${displayName}`;
     });
 
@@ -105,10 +124,11 @@ const opTagService = {
       }
     }
 
-    // 2. Otherwise try DMing the member directly
+    // 2. Otherwise try DMing the member directly (use plain @RoleName so Discord doesn't show @unknown-role in DMs)
     if (typeof member.send === 'function') {
       try {
-        await member.send(payload);
+        const dmPayload = this.buildChoiceMessage(guild, member, settings, { isDm: true });
+        await member.send(dmPayload);
         logger.info(`[OPTag] Sent clickable role selector via DM to ${member.user?.tag || member.id}`);
         return { action: 'prompted', destination: 'dm' };
       } catch {
@@ -160,12 +180,12 @@ const opTagService = {
         continue;
       }
 
-      const payload = this.buildChoiceMessage(guild, member, settings);
+      const dmPayload = this.buildChoiceMessage(guild, member, settings, { isDm: true });
       let sent = false;
 
       if (typeof member.send === 'function') {
         try {
-          await member.send(payload);
+          await member.send(dmPayload);
           sent = true;
           prompted++;
         } catch {
@@ -176,7 +196,8 @@ const opTagService = {
       if (!sent && settings.opTag.channelId) {
         const channel = guild.channels?.cache?.get(settings.opTag.channelId);
         if (channel && typeof channel.send === 'function') {
-          await channel.send(payload).catch(() => {});
+          const channelPayload = this.buildChoiceMessage(guild, member, settings, { isDm: false });
+          await channel.send(channelPayload).catch(() => {});
           prompted++;
         }
       }

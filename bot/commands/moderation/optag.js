@@ -184,10 +184,15 @@ module.exports = {
         }
 
         seenRoleIds.add(role.id);
+        const fullRole =
+          (typeof interaction.guild.roles?.fetch === 'function'
+            ? await interaction.guild.roles.fetch(role.id).catch(() => role)
+            : role) || role;
+
         configuredRoles.push({
-          roleId: role.id,
-          emoji: opTagService.resolveRoleEmoji(emoji, role, configuredRoles.length),
-          label: role.name
+          roleId: fullRole.id,
+          emoji: opTagService.resolveRoleEmoji(emoji, fullRole, configuredRoles.length),
+          label: fullRole.name
         });
       }
 
@@ -281,15 +286,31 @@ module.exports = {
       }
 
       const configuredRoles = [];
+      const seenRoleIds = new Set();
+      const restArgs = args.slice(1);
+
       for (let i = 0; i < mentionedRoles.length; i++) {
         const role = mentionedRoles[i];
+        if (seenRoleIds.has(role.id)) {
+          return message.reply(`⚠️ All OP Tag roles must be **unique** — **${role.name}** was mentioned more than once.`);
+        }
+
         const validation = await serverTagService.validateRoleConfiguration(message.guild, role.id);
         if (!validation.valid) {
           return message.reply(`❌ Invalid role **${role.name}**: ${validation.error}`);
         }
+
+        // Look for an optional emoji token immediately following this @role mention in args
+        let explicitEmoji = null;
+        const mentionIdx = restArgs.findIndex(tok => tok.includes(role.id));
+        if (mentionIdx !== -1 && restArgs[mentionIdx + 1] && !restArgs[mentionIdx + 1].startsWith('<@') && !restArgs[mentionIdx + 1].startsWith('<#')) {
+          explicitEmoji = restArgs[mentionIdx + 1];
+        }
+
+        seenRoleIds.add(role.id);
         configuredRoles.push({
           roleId: role.id,
-          emoji: opTagService.resolveRoleEmoji(null, role, i),
+          emoji: opTagService.resolveRoleEmoji(explicitEmoji, role, i),
           label: role.name
         });
       }
