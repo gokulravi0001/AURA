@@ -10,6 +10,9 @@ const GuildSchema = new mongoose.Schema({
   botOffline: { type: Boolean, default: false },
   botOfflineBy: { type: String, default: null },
   botOfflineAt: { type: Date, default: null },
+  botAvatarUrl: { type: String, default: null },
+  botAvatarUpdatedBy: { type: String, default: null },
+  botAvatarUpdatedAt: { type: Date, default: null },
 
   modules: {
     leveling: { type: Boolean, default: true },

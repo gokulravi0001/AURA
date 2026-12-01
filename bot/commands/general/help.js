@@ -143,6 +143,10 @@ function buildSlashHelpEmbed(prefix) {
         value: 'Self-healing engine: re-syncs slash commands, diagnoses permissions, repairs broken channel IDs, flushes stuck caches, and restores broken features.'
       },
       {
+        name: '🖼️ Server Bot PFP (`/botpfp`)',
+        value: 'Customize AURA\'s profile picture (logo) for this specific server only (`set`, `reset`, `status`).'
+      },
+      {
         name: '🎂 Birthdays (`/bday`)',
         value: 'Interactive hub: register birthday via popup modal, upcoming celebrations countdown, privacy input channels, and celebration roles.'
       },
@@ -261,7 +265,7 @@ function buildPrefixHelpEmbed(prefix) {
       },
       {
         name: '👑 System & Diagnostics',
-        value: `\`${prefix}blacklist [add|remove|list]\` • \`${prefix}maintenance [on|off|status]\` • \`${prefix}ping\` • \`${prefix}stats\` • \`${prefix}system\``
+        value: `\`${prefix}blacklist [add|remove|list]\` • \`${prefix}botpfp [url|reset|status]\` • \`${prefix}maintenance [on|off|status]\` • \`${prefix}ping\` • \`${prefix}setpfp\` • \`${prefix}stats\` • \`${prefix}system\``
       },
       {
         name: '⭐ Trusted Members',

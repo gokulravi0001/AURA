@@ -2551,6 +2551,110 @@ function createServerTagTestContext(options = {}) {
     auditService.recordAction = origRecordAction;
   });
 
+  // Test 42: Per-Server Bot PFP / Logo (/botpfp & +setpfp)
+  await asyncTest('Per-Server Bot PFP: Set, reset, status & permission checks work cleanly', async () => {
+    const botpfpCmd = require('../bot/commands/general/botpfp');
+    const auditService = require('../shared/auditService');
+    const origRecordAction = auditService.recordAction;
+    auditService.recordAction = async () => {};
+
+    let lastEditMePayload = null;
+    const guildSettingsMap = new Map([
+      ['guild_pfp_1', { guildId: 'guild_pfp_1', botAvatarUrl: null }]
+    ]);
+
+    guildService.getSettings = async (gId) => guildSettingsMap.get(gId);
+    guildService.updateSettings = async (gId, data) => {
+      const next = { ...(guildSettingsMap.get(gId) || { guildId: gId }), ...data };
+      guildSettingsMap.set(gId, next);
+      return next;
+    };
+
+    const mockGuild = {
+      id: 'guild_pfp_1',
+      name: 'PFP Test Guild',
+      members: {
+        me: {
+          avatar: null,
+          displayAvatarURL: () => 'https://cdn.discordapp.com/avatars/bot/default.png'
+        },
+        editMe: async (opts) => {
+          lastEditMePayload = opts;
+          return {
+            displayAvatarURL: () => opts.avatar || 'https://cdn.discordapp.com/avatars/bot/default.png'
+          };
+        }
+      }
+    };
+
+    const mockClient = {
+      user: {
+        id: 'bot_aura',
+        displayAvatarURL: () => 'https://cdn.discordapp.com/avatars/bot/default.png'
+      }
+    };
+
+    // 1. Non-admin is denied
+    let deniedReply = null;
+    await botpfpCmd.execute({
+      guildId: mockGuild.id,
+      guild: mockGuild,
+      user: { id: 'normal_user_1', username: 'Regular' },
+      member: { id: 'normal_user_1', permissions: { has: () => false } },
+      options: { getSubcommand: () => 'status' },
+      reply: async (d) => { deniedReply = d; }
+    }, mockClient);
+    assert.ok(deniedReply?.content?.includes('Access denied'));
+
+    // 2. Admin sets custom PFP via /botpfp set
+    let setReply = null;
+    await botpfpCmd.execute({
+      guildId: mockGuild.id,
+      guild: mockGuild,
+      user: { id: 'admin_1', username: 'Admin', tag: 'Admin#0001' },
+      member: { id: 'admin_1', permissions: { has: () => true } },
+      options: {
+        getSubcommand: () => 'set',
+        getAttachment: () => null,
+        getString: () => 'https://example.com/server-logo.png'
+      },
+      deferReply: async () => {},
+      editReply: async (d) => { setReply = d; }
+    }, mockClient);
+    assert.strictEqual(lastEditMePayload?.avatar, 'https://example.com/server-logo.png');
+    assert.strictEqual(guildSettingsMap.get(mockGuild.id).botAvatarUrl, 'https://example.com/server-logo.png');
+    assert.ok(setReply?.embeds?.[0]?.data?.title?.includes('Server Bot PFP Updated'));
+
+    // 3. Admin resets PFP via /botpfp reset
+    let resetReply = null;
+    await botpfpCmd.execute({
+      guildId: mockGuild.id,
+      guild: mockGuild,
+      user: { id: 'admin_1', username: 'Admin', tag: 'Admin#0001' },
+      member: { id: 'admin_1', permissions: { has: () => true } },
+      options: { getSubcommand: () => 'reset' },
+      deferReply: async () => {},
+      editReply: async (d) => { resetReply = d; }
+    }, mockClient);
+    assert.strictEqual(lastEditMePayload?.avatar, null);
+    assert.strictEqual(guildSettingsMap.get(mockGuild.id).botAvatarUrl, null);
+    assert.ok(resetReply?.embeds?.[0]?.data?.title?.includes('Server Bot PFP Reset'));
+
+    // 4. Prefix +setpfp <url> works cleanly
+    let prefixReply = null;
+    await botpfpCmd.executePrefix({
+      guild: mockGuild,
+      author: { id: 'admin_1', username: 'Admin', tag: 'Admin#0001' },
+      member: { id: 'admin_1', permissions: { has: () => true } },
+      attachments: new Collection(),
+      reply: async (d) => { prefixReply = d; }
+    }, ['https://example.com/prefix-logo.png'], mockClient, {});
+    assert.strictEqual(lastEditMePayload?.avatar, 'https://example.com/prefix-logo.png');
+    assert.ok(prefixReply?.embeds?.[0]?.data?.title?.includes('Server Bot PFP Updated'));
+
+    auditService.recordAction = origRecordAction;
+  });
+
   guildService.getSettings = originalGetSettings;
   guildService.updateSettings = originalUpdateSettings;
 
