@@ -92,7 +92,6 @@ test('Commands: 12 Category Hubs and Prefix shortcuts exist and operate cleanly'
   const ping = require('../bot/commands/general/ping');
   const help = require('../bot/commands/general/help');
   const rank = require('../bot/commands/leveling/rank');
-  const voice = require('../bot/commands/voice/voicecontrols');
   const tickets = require('../bot/commands/tickets/ticketpanel');
   const sticky = require('../bot/commands/moderation/sticky');
   const birthday = require('../bot/commands/birthday/birthday');
@@ -101,14 +100,12 @@ test('Commands: 12 Category Hubs and Prefix shortcuts exist and operate cleanly'
   const invites = require('../bot/commands/utility/invites');
   const modulesCmd = require('../bot/commands/general/modules');
   const purge = require('../bot/commands/moderation/purge');
-  const bounce = require('../bot/commands/voice/bounce');
   const modCmd = require('../bot/commands/moderation/mod');
   const systemCmd = require('../bot/commands/general/system');
   const toolsCmd = require('../bot/commands/general/servertools');
 
   // Category Hubs have slash command data and executePrefix
   assert.ok(help.data && help.executePrefix);
-  assert.ok(voice.data && voice.executePrefix);
   assert.ok(tickets.data && tickets.executePrefix);
   assert.ok(birthday.data && birthday.executePrefix);
   assert.ok(games.data && games.executePrefix);
@@ -124,7 +121,6 @@ test('Commands: 12 Category Hubs and Prefix shortcuts exist and operate cleanly'
   assert.ok(bump.executePrefix && bump.name === 'bump');
   assert.ok(invites.executePrefix && invites.name === 'invites');
   assert.ok(purge.executePrefix && purge.name === 'purge');
-  assert.ok(bounce.executePrefix && bounce.name === 'bounce');
 });
 
 // 6. Sticky & Birthday Channel Separation Check
@@ -249,37 +245,8 @@ test('Features: Birthday Timezone Resolution & Local Time', () => {
   assert.ok(local.minute >= 0 && local.minute <= 59);
 });
 
-// 12. Voice Controls & Mass Actions (Move, DC, Mute, Unmute) Verification
-test('Features: Voice Controls & Mass Actions (Move, DC, Mute, Unmute) Command', () => {
-  const voice = require('../bot/commands/voice/voicecontrols');
-  assert.ok(voice.aliases.includes('massmove'));
-  assert.ok(voice.aliases.includes('movevc'));
-  assert.ok(voice.aliases.includes('massdc'));
-  assert.ok(voice.aliases.includes('massdisconnect'));
-  assert.ok(voice.aliases.includes('vcdc'));
-  assert.ok(voice.aliases.includes('massmute'));
-  assert.ok(voice.aliases.includes('massunmute'));
-  assert.ok(voice.aliases.includes('vcmute'));
-  assert.ok(voice.aliases.includes('vcunmute'));
-  assert.ok(voice.aliases.includes('bounce'));
-  assert.ok(voice.aliases.includes('vcbounce'));
-  assert.ok(voice.aliases.includes('orbit'));
-  assert.ok(voice.aliases.includes('vcstatus'));
-  assert.ok(voice.aliases.includes('permstatus'));
-
-  const json = voice.data.toJSON();
-  assert.strictEqual(json.name, 'vc');
-  assert.ok(json.options.find(o => o.name === 'status'));
-  assert.ok(json.options.find(o => o.name === 'channel'));
-  assert.ok(typeof voice.execute === 'function');
-  assert.ok(typeof voice.executePrefix === 'function');
-
-  // Top-level bounce command check (Prefix shortcut & VC hub integration)
-  const bounceCmd = require('../bot/commands/voice/bounce');
-  assert.strictEqual(bounceCmd.name, 'bounce');
-  assert.ok(typeof bounceCmd.executePrefix === 'function');
-  assert.ok(bounceCmd.aliases.includes('vcbounce'));
-
+// 12. Voice Bounce Manager Verification
+test('Features: Voice Bounce Manager Parsing', () => {
   // Bounce Manager parsing tests
   const bounceManager = require('../bot/modules/bounceManager');
   assert.strictEqual(bounceManager.parseRounds(['10']), 10);
@@ -1907,7 +1874,7 @@ function createServerTagTestContext(options = {}) {
     const slashEmbed = helpCmd.buildSlashHelpEmbed('+');
     assert.ok(slashEmbed.data.title.includes('Slash Commands'));
     assert.ok(slashEmbed.data.fields.some(f => f.name.includes('/level')));
-    assert.ok(slashEmbed.data.fields.some(f => f.name.includes('/vc')));
+    assert.ok(!slashEmbed.data.fields.some(f => f.name.includes('/vc')));
     assert.ok(slashEmbed.data.fields.some(f => f.name.includes('/mod')));
 
     // Verify alphabetical ordering of slash commands (A-Z)
@@ -1926,7 +1893,7 @@ function createServerTagTestContext(options = {}) {
     const prefixEmbed = helpCmd.buildPrefixHelpEmbed('+');
     assert.ok(prefixEmbed.data.title.includes('Prefix Commands'));
     assert.ok(prefixEmbed.data.fields.some(f => f.name.includes('Leveling & XP')));
-    assert.ok(prefixEmbed.data.fields.some(f => f.name.includes('Voice & Lounges')));
+    assert.ok(!prefixEmbed.data.fields.some(f => f.name.includes('Voice & Lounges')));
     assert.ok(prefixEmbed.data.fields.some(f => f.name.includes('Moderation & Chat Protection')));
 
     const prefixButtons = helpCmd.buildPrefixButtons();
@@ -2146,28 +2113,6 @@ function createServerTagTestContext(options = {}) {
 
     const autoTemplate = voiceStatusService.parseStatsTemplate('stats', mockGuild);
     assert.strictEqual(autoTemplate, '<:green_online_dot:12345> {online} Online • <:aura_members_glow:67890> {members} Members');
-
-    // 9. Automatic 1-command "+vc stats" execution
-    const voiceCmd = require('../bot/commands/voice/voicecontrols');
-    let cmdReply = null;
-    const mockMsg = {
-      content: '+vc stats',
-      guild: mockGuild,
-      member: {
-        id: 'admin_1',
-        permissions: { has: () => true },
-        voice: { channel: mockChannel }
-      },
-      author: { id: 'admin_1', tag: 'Admin#0001' },
-      mentions: { channels: new Map() },
-      reply: async (data) => { cmdReply = data; }
-    };
-
-    await voiceCmd.executePrefix(mockMsg, ['stats'], mockClient, { prefix: '+' });
-    assert.ok(cmdReply);
-    assert.ok(cmdReply.embeds[0].data.title.includes('Live Dynamic VC Status Enabled'));
-    assert.ok(cmdReply.embeds[0].data.description.includes('green_online_dot'));
-    assert.ok(cmdReply.embeds[0].data.description.includes('aura_members_glow'));
 
     Guild.findOne = origGuildFindOne;
     Guild.create = origGuildCreate;

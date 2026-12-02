@@ -96,7 +96,7 @@ function buildInitialHelpEmbed(prefix) {
     .addFields(
       {
         name: '📌 Current Server Prefix',
-        value: `\`${prefix}\` *(e.g. \`${prefix}help\`, \`${prefix}rank\`, \`${prefix}purge\`, \`${prefix}vcstatus\`)*`,
+        value: `\`${prefix}\` *(e.g. \`${prefix}help\`, \`${prefix}rank\`, \`${prefix}purge\`, \`${prefix}optag\`)*`,
         inline: true
       },
       {
@@ -189,10 +189,6 @@ function buildSlashHelpEmbed(prefix) {
       {
         name: '⭐ Trusted Members (`/trusted`)',
         value: 'Interactive hub: grant full immunity from disruptive commands and full command access without needing admin permissions.'
-      },
-      {
-        name: '🔊 Voice & Lounges (`/vc`)',
-        value: 'Interactive hub: **24/7 Permanent VC Status & Live Online/Member Counts**, 1-click Join-to-Create setup, temporary lounge controls (lock, unlock, hide, limit, rename), and voice bounce.'
       }
     )
     .setFooter({ text: `Alphabetical Order • Switch options below or type ${prefix}help` })
@@ -270,10 +266,6 @@ function buildPrefixHelpEmbed(prefix) {
       {
         name: '⭐ Trusted Members',
         value: `\`${prefix}trusted clear\` • \`${prefix}trusted list\` • \`${prefix}trusted remove @user\` • \`${prefix}trusted set @user\``
-      },
-      {
-        name: '🔊 Voice & Lounges',
-        value: `\`${prefix}bounce @user [rounds]\` • \`${prefix}massdc [#vc]\` • \`${prefix}massmove <#to> [#from]\` • \`${prefix}massmute [#vc]\` • \`${prefix}vc [lock|unlock|hide|show|limit|rename|panel]\` • \`${prefix}vc setup\` • \`${prefix}vc stats\` *(Auto live online & member counts VC status)* • \`${prefix}vc status [#vc] <text>\` • \`${prefix}vcstatus [stats|<e1> <e2>|text]\``
       }
     )
     .setFooter({ text: `Alphabetical Order • Switch options below or type ${prefix}help` })
