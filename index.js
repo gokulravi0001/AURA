@@ -80,6 +80,23 @@ async function startAura() {
   process.on('SIGTERM', shutdown);
 }
 
+// Global crash guards so transient Discord/network errors never bring down the bot
+process.on('unhandledRejection', (reason) => {
+  logger.error('Unhandled Promise Rejection:', reason?.stack || reason?.message || reason);
+});
+
+process.on('uncaughtException', (err) => {
+  logger.error('Uncaught Exception:', err?.stack || err?.message || err);
+});
+
+client.on('error', (err) => {
+  logger.error('Discord Client Error:', err?.message || err);
+});
+
+client.on('shardError', (err, shardId) => {
+  logger.error(`Discord Shard #${shardId} Error:`, err?.message || err);
+});
+
 startAura().catch((err) => {
   logger.error('Fatal initialization error:', err);
 });

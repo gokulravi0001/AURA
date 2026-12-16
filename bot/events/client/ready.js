@@ -54,18 +54,20 @@ module.exports = {
       await inviteService.init(client);
       await autoDeleteService.init(client);
 
-      // Pre-fetch all members for all guilds so bot & human counters are accurate
-      for (const guild of client.guilds.cache.values()) {
-        await guild.members.fetch().catch(() => {});
-      }
-
-      // Start Server Tag Auto Role periodic + startup sync after member caches settle
+      // Start background services immediately without blocking on guild member chunking
       serverTagService.init(client);
 
       // Initialize Permanent Voice Channel Status Service
       await voiceStatusService.init(client);
 
-      logger.info('Background schedulers & caches initialized (Birthdays, Bump Reminders, Sticky Messages, Invites, Server Tag Roles, Voice Status, Guild Members).');
+      // Pre-fetch guild members in the background so startup stays fast & non-blocking
+      Promise.allSettled(
+        Array.from(client.guilds.cache.values()).map(g => g.members.fetch().catch(() => {}))
+      ).then(() => {
+        logger.info('Background guild member cache warm-up completed.');
+      });
+
+      logger.info('Background schedulers & caches initialized (Birthdays, Bump Reminders, Sticky Messages, Invites, Server Tag Roles, Voice Status).');
     } catch (err) {
       logger.error('Error starting background schedulers:', err.message);
     }
