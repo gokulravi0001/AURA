@@ -106,6 +106,40 @@ function createServer() {
     });
   });
 
+  // Internal Bot-Token Authenticated Endpoint for EXECUTIONER Control Center
+  app.post('/api/internal/guild-offline', async (req, res) => {
+    try {
+      const providedToken = String(req.headers['x-bot-token'] || '');
+      const expectedToken = String(process.env.DISCORD_BOT_TOKEN || '');
+      const crypto = require('crypto');
+
+      const providedBuf = Buffer.from(providedToken);
+      const expectedBuf = Buffer.from(expectedToken);
+      if (!expectedToken || providedBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(providedBuf, expectedBuf)) {
+        return res.status(401).json({ success: false, error: 'Unauthorized bot token.' });
+      }
+
+      const { guildId, isOffline } = req.body;
+      if (!guildId) {
+        return res.status(400).json({ success: false, error: 'guildId is required.' });
+      }
+
+      const guildService = require('../shared/guildService');
+      const updated = await guildService.updateSettings(String(guildId), {
+        botOffline: Boolean(isOffline),
+        botOfflineAt: isOffline ? new Date() : null,
+      });
+
+      return res.json({
+        success: true,
+        guildId: String(guildId),
+        botOffline: Boolean(updated?.botOffline),
+      });
+    } catch (err) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
   // Health endpoint explicitly returning JSON
   app.get('/health', (req, res) => {
     res.json({
