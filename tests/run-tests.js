@@ -2860,6 +2860,34 @@ function createServerTagTestContext(options = {}) {
   guildService.getSettings = originalGetSettings;
   guildService.updateSettings = originalUpdateSettings;
 
+  await asyncTest('Aura Command: /aura and +aura return dashboard website link and button', async () => {
+    const auraCmd = require('../bot/commands/general/aura');
+    assert.strictEqual(auraCmd.data.name, 'aura');
+    assert.strictEqual(auraCmd.name, 'aura');
+
+    const prevDashboardUrl = process.env.DASHBOARD_URL;
+    try {
+      delete process.env.DASHBOARD_URL;
+      assert.strictEqual(auraCmd.getDashboardUrl(), 'https://aura-bot.netlify.app');
+
+      process.env.DASHBOARD_URL = 'https://custom-aura.example.com/';
+      assert.strictEqual(auraCmd.getDashboardUrl(), 'https://custom-aura.example.com');
+
+      let slashReply = null;
+      await auraCmd.execute({ reply: async (p) => { slashReply = p; } }, { user: { displayAvatarURL: () => 'https://cdn.example.com/avatar.png' } });
+      assert.ok(slashReply?.embeds?.[0]?.data?.description?.includes('https://custom-aura.example.com'));
+      assert.strictEqual(slashReply?.components?.[0]?.components?.[0]?.data?.url, 'https://custom-aura.example.com');
+
+      let prefixReply = null;
+      await auraCmd.executePrefix({ reply: async (p) => { prefixReply = p; } }, [], {});
+      assert.ok(prefixReply?.embeds?.[0]?.data?.description?.includes('https://custom-aura.example.com'));
+      assert.strictEqual(prefixReply?.components?.[0]?.components?.[0]?.data?.url, 'https://custom-aura.example.com');
+    } finally {
+      if (prevDashboardUrl === undefined) delete process.env.DASHBOARD_URL;
+      else process.env.DASHBOARD_URL = prevDashboardUrl;
+    }
+  });
+
   console.log(`\n\x1b[36mTest Summary: ${passed} Passed, ${failed} Failed\x1b[0m`);
   if (failed > 0) {
     process.exit(1);
