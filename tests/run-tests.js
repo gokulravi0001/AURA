@@ -2868,7 +2868,7 @@ function createServerTagTestContext(options = {}) {
     const prevDashboardUrl = process.env.DASHBOARD_URL;
     try {
       delete process.env.DASHBOARD_URL;
-      assert.strictEqual(auraCmd.getDashboardUrl(), 'https://aura-bot.netlify.app');
+      assert.strictEqual(auraCmd.getDashboardUrl(), 'https://dashboard-alpha-lovat.vercel.app');
 
       process.env.DASHBOARD_URL = 'https://custom-aura.example.com/';
       assert.strictEqual(auraCmd.getDashboardUrl(), 'https://custom-aura.example.com');

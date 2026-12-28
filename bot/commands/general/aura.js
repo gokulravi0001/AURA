@@ -9,9 +9,7 @@ const { COLORS } = require('../../../shared/constants');
 
 function getDashboardUrl() {
   const envUrl = process.env.DASHBOARD_URL?.trim();
-  const url = (envUrl && !envUrl.includes('vercel.app'))
-    ? envUrl
-    : 'https://aura-bot.netlify.app';
+  const url = envUrl || 'https://dashboard-alpha-lovat.vercel.app';
   return url.replace(/\/+$/, '');
 }
 
